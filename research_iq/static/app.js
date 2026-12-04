@@ -39,6 +39,28 @@ function downloadUrl(artifact) {
   return `/api/download/${encodeURIComponent(state.runId)}/${encodeURIComponent(artifact)}`;
 }
 
+function renderStrengthsWeaknesses(d) {
+  const strengths = d?.strengths || [];
+  const weaknesses = d?.weaknesses || [];
+  if (!strengths.length && !weaknesses.length) return '';
+  return `
+    <div class="grid-2" style="margin-top: 18px;">
+      <div class="card sw-card sw-strengths">
+        <div class="card-title" style="color: var(--good-text);">Strengths</div>
+        <ul class="sw-list">
+          ${strengths.map((s) => `<li>${esc(s)}</li>`).join('') || '<li class="muted">None recorded.</li>'}
+        </ul>
+      </div>
+      <div class="card sw-card sw-weaknesses">
+        <div class="card-title" style="color: var(--bad-text);">Weaknesses</div>
+        <ul class="sw-list">
+          ${weaknesses.map((w) => `<li>${esc(w)}</li>`).join('') || '<li class="muted">None recorded.</li>'}
+        </ul>
+      </div>
+    </div>
+  `;
+}
+
 function rerunBtnHtml(tabKey) {
   if (!state.runId || state.isSample) return '';
   return `<button class="btn btn-ghost btn-sm" type="button" onclick="rerunTab('${tabKey}')">Re-run Tab</button>`;
@@ -320,6 +342,7 @@ function renderCitationTab() {
         </table>
       </div>
     </div>
+    ${renderStrengthsWeaknesses(d)}
   `;
 
   const renderCitRows = () => {
@@ -418,6 +441,7 @@ function renderGrammarTab() {
         </table>
       </div>
     </div>
+    ${renderStrengthsWeaknesses(d)}
   `;
 
   const renderRows = () => {
@@ -567,6 +591,7 @@ function renderNoveltyTab() {
         </table>
       </div>
     </div>
+    ${renderStrengthsWeaknesses(d)}
   `;
 }
 
@@ -636,6 +661,7 @@ function renderPlagiarismTab() {
       </div>
       <div id="plagList"></div>
     </div>
+    ${renderStrengthsWeaknesses(d)}
   `;
 
   const renderList = () => {
@@ -788,6 +814,35 @@ function renderTechnicalTab() {
         </div>
       </div>
     </div>
+
+    ${d.patentability_indicator ? `
+      <div class="card patent-card">
+        <div class="card-title">
+          <span>Patentability Indicator</span>
+          <span class="pill ${d.patentability_indicator.innovation_level === 'High' ? 'pill-good' : 'pill-blue'}">${esc(d.patentability_indicator.recommendation)}</span>
+        </div>
+        <div class="kpi-grid" style="margin-bottom:12px;">
+          <div class="kpi-card">
+            <div class="kpi-label">Innovation Level</div>
+            <div class="kpi-value" style="font-size:20px;">${esc(d.patentability_indicator.innovation_level)}</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Commercial Potential</div>
+            <div class="kpi-value" style="font-size:20px;">${esc(d.patentability_indicator.commercial_potential)}</div>
+          </div>
+          <div class="kpi-card" style="grid-column: span 2;">
+            <div class="kpi-label">Filing Recommendation</div>
+            <div style="font-size:14.5px; font-weight:700; color: var(--primary); margin-top:4px;">${esc(d.patentability_indicator.recommendation)}</div>
+          </div>
+        </div>
+        <ul style="margin:0 0 10px 18px; padding:0; font-size:13px;">
+          ${(d.patentability_indicator.signals_detected || []).map((sig) => `<li style="margin-bottom:5px;">${esc(sig)}</li>`).join('')}
+        </ul>
+        <div class="muted" style="font-size:12px;">${esc(d.patentability_indicator.disclaimer)}</div>
+      </div>
+    ` : ''}
+
+    ${renderStrengthsWeaknesses(d)}
   `;
 }
 
@@ -906,6 +961,7 @@ function renderQualityTab() {
         </div>
       </div>
     </div>
+    ${renderStrengthsWeaknesses(d)}
   `;
 }
 
@@ -915,19 +971,19 @@ function renderChatbotTab() {
   const r = state.readiness || { overall_readiness_score: 0, verdict: '', tab_scores: {}, blockers: [] };
 
   const suggestedPrompts = [
-    'Is this paper ready for publication? Give me the overall verdict and blockers.',
-    'What are all the high-priority issues across all 6 tabs?',
-    'Summarize novelty and plagiarism results against published papers.',
-    'Which citations had metadata mismatches or were not found?',
-    'What sections failed checks in the Automated Technical Review?',
-    'List all grammar, spelling, and figure/table DPI or caption issues.',
+    'Summarize this paper: what problem, methodology, and results are reported?',
+    'What dataset, algorithm, and accuracy/metrics did the authors use?',
+    'What are the strengths and weaknesses across all 6 analysis engines?',
+    'What is the patentability indicator and commercial potential?',
+    'Is this paper ready for publication? What are the top blockers?',
+    'Which references, grammar issues, or figure DPI/caption issues need fixing?',
   ];
 
   el.innerHTML = `
     <div class="panel-header">
       <div>
-        <h2>7. Research_IQ Pre-Publication Chatbot</h2>
-        <p>Answers your questions using live analysis results synthesized from all 6 feature tabs.</p>
+        <h2>7. Research_IQ Paper &amp; Review Chatbot</h2>
+        <p>Ask <strong>any question</strong> about the uploaded research paper&apos;s content (methods, datasets, results, limitations) or any of the 6 validation tabs.</p>
       </div>
     </div>
 

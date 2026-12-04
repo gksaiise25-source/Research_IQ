@@ -948,3 +948,32 @@ tr:hover td {
   border-radius: 4px;
   font-weight: 600;
 }
+
+/* Strengths, Weaknesses & Patentability Indicator */
+.sw-card {
+  margin-bottom: 0;
+}
+
+.sw-strengths {
+  border-top: 3px solid #10b981;
+}
+
+.sw-weaknesses {
+  border-top: 3px solid #ef4444;
+}
+
+.sw-list {
+  margin: 0 0 0 18px;
+  padding: 0;
+  font-size: 13.5px;
+}
+
+.sw-list li {
+  margin-bottom: 6px;
+}
+
+.patent-card {
+  border-left: 4px solid var(--primary);
+  background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%);
+  margin-top: 18px;
+}

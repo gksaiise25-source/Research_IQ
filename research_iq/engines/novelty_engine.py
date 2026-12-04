@@ -320,6 +320,12 @@ def run_novelty_analysis(
             "limitations": [
                 "No papers retrieved during this run.",
             ],
+            "strengths": [
+                "Extracted paper sections and TF-IDF keywords cleanly for literature comparison."
+            ],
+            "weaknesses": [
+                "Could not retrieve published papers online to benchmark novelty."
+            ],
         }
 
     section_names = list(sections.keys())
@@ -370,6 +376,31 @@ def run_novelty_analysis(
         novelty_score, section_scores, top_results
     )
 
+    strengths: list[str] = []
+    weaknesses: list[str] = []
+
+    if novelty_score >= 70:
+        strengths.append(f"High estimated novelty indicator ({round(novelty_score, 2)}%) against {len(papers)} retrieved papers.")
+    elif novelty_score >= 50:
+        strengths.append(f"Moderate novelty indicator ({round(novelty_score, 2)}%) showing distinct differentiation from most retrieved work.")
+    if section_scores.get("Methodology", 100) < 60:
+        strengths.append("Methodology section shows low semantic overlap with existing abstracts.")
+    if len(keywords) >= 6:
+        strengths.append(f"Clear thematic focus captured by {len(keywords)} extracted key phrases.")
+    if not strengths:
+        strengths.append(f"Benchmarked across {len(papers)} published abstracts from {', '.join(sorted(sources_used)) or 'literature indexes'}.")
+
+    if highest_similarity >= 70:
+        weaknesses.append(f"High peak similarity ({round(highest_similarity, 2)}%) with '{top_results[0]['Title'][:70]}'.")
+    if section_scores.get("Abstract", 0) >= 70:
+        weaknesses.append("Abstract shows high semantic overlap with existing work; sharpen your unique contribution statement.")
+    if section_scores.get("Methodology", 0) >= 70:
+        weaknesses.append("Methodology overlaps closely with retrieved papers; clarify algorithmic or experimental differences.")
+    if novelty_score < 50:
+        weaknesses.append(f"Low estimated novelty ({round(novelty_score, 2)}%) indicates potential overlap with prior literature.")
+    if not weaknesses:
+        weaknesses.append("No major novelty overlap risks detected among retrieved abstracts.")
+
     return {
         "research_title": title,
         "filename": filename,
@@ -392,4 +423,6 @@ def run_novelty_analysis(
             "Semantic similarity is not proof of plagiarism.",
             "The novelty indicator is a heuristic, not a scientifically validated novelty or patentability score.",
         ],
+        "strengths": strengths,
+        "weaknesses": weaknesses,
     }

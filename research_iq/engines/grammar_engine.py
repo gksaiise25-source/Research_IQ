@@ -283,6 +283,31 @@ def run_grammar_analysis(filepath: str, filename: str) -> dict[str, Any]:
     error_rate_per_100 = round((len(issues) / max(1, total_words)) * 100, 2)
     grammar_score = round(max(0.0, min(100.0, 100.0 - error_rate_per_100 * 6.5)), 2)
 
+    strengths: list[str] = []
+    weaknesses: list[str] = []
+
+    if grammar_score >= 85:
+        strengths.append(f"Strong overall language score ({grammar_score}%) across {total_words} words.")
+    elif grammar_score >= 70:
+        strengths.append(f"Acceptable baseline readability ({grammar_score}%) across {paragraphs_count := len(paragraphs)} paragraphs.")
+    if by_type.get("grammar", 0) == 0 and by_type.get("confused_words", 0) == 0:
+        strengths.append("No critical grammar or confused-word errors were triggered.")
+    if by_type.get("style", 0) == 0:
+        strengths.append("Consistent formal academic tone with no informal contractions or wordy phrases.")
+    if not strengths:
+        strengths.append(f"Scanned {len(paragraphs)} paragraph(s) and generated line-by-line suggested corrections.")
+
+    if by_priority.get("High", 0) > 0:
+        weaknesses.append(f"{by_priority['High']} high-priority spelling/grammar issue(s) require proofreading.")
+    if by_type.get("punctuation", 0) > 0:
+        weaknesses.append(f"{by_type['punctuation']} punctuation/formatting issue(s) (e.g., range dashes or spacing).")
+    if by_type.get("style", 0) > 0:
+        weaknesses.append(f"{by_type['style']} academic style issue(s) (wordy phrasing, contractions, or vague intensifiers).")
+    if error_rate_per_100 > 3.0:
+        weaknesses.append(f"Elevated issue density ({error_rate_per_100} issues per 100 words).")
+    if not weaknesses:
+        weaknesses.append("No major grammar, spelling, or academic style weaknesses detected.")
+
     return {
         "filename": filename,
         "paragraphs_analyzed": len(paragraphs),
@@ -293,4 +318,6 @@ def run_grammar_analysis(filepath: str, filename: str) -> dict[str, Any]:
         "by_type": by_type,
         "by_priority": by_priority,
         "issues": issues,
+        "strengths": strengths,
+        "weaknesses": weaknesses,
     }

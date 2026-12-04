@@ -193,6 +193,12 @@ def _run_text_only_quality(filepath: str, filename: str, ext: str) -> dict[str, 
         "findings": findings,
         "artifacts": {},
         "note": "Upload a PDF file for pixel-level DPI inspection, spatial caption matching, annotated PDF, and regenerated PDF.",
+        "strengths": [
+            f"Detected {len(fig_caps)} figure caption(s) and {max(len(tbl_caps), table_count)} table(s) in text."
+        ] + (["Sequential figure and table numbering is clean."] if not numbering_issues else []),
+        "weaknesses": (
+            [f"{len(numbering_issues)} caption numbering issue(s) detected."] if numbering_issues else []
+        ) + ["Non-PDF upload limits pixel DPI and spatial caption proximity verification."],
     }
 
 
@@ -713,4 +719,22 @@ def run_quality_analysis(
             "accuracy_csv": "manual_accuracy_review.csv",
         },
         "summary": summary,
+        "strengths": [
+            s for s in [
+                f"Detected and audited {len(figures)} figure(s) and {len(tables)} table(s) across {total_pages} page(s)." if (figures or tables) else f"Audited all {total_pages} page(s) cleanly.",
+                f"High figure validation score ({figure_score}%)." if figure_score >= 80 else "",
+                f"High table validation score ({table_score}%)." if table_score >= 80 else "",
+                "All embedded figures meet the >= 300 DPI publication standard." if figures and low_res_figures == 0 else "",
+                "All figures and tables have valid nearby captions and clean sequential numbering." if (missing_figures == 0 and missing_tables == 0 and len(numbering_issues) == 0) else "",
+                f"Auto-regeneration addressed {correction_percentage}% of detected structural issues." if total_issues > 0 and correction_percentage > 0 else "",
+            ] if s
+        ],
+        "weaknesses": [
+            w for w in [
+                f"{low_res_figures} figure(s) are below 300 DPI and need higher-resolution source exports." if low_res_figures > 0 else "",
+                f"{missing_figures} figure(s) lack a nearby caption." if missing_figures > 0 else "",
+                f"{missing_tables} table(s) lack a nearby caption." if missing_tables > 0 else "",
+                f"{len(numbering_issues)} figure/table numbering issue(s) (gaps, duplicates, or out-of-order captions)." if len(numbering_issues) > 0 else "",
+            ] if w
+        ] or ["No figure, table, DPI, or numbering weaknesses detected."],
     }

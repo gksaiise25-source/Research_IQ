@@ -417,6 +417,33 @@ def run_citation_analysis(
     else:
         citation_health_score = 0.0
 
+    strengths: list[str] = []
+    weaknesses: list[str] = []
+
+    if references:
+        strengths.append(f"Parsed {len(references)} bibliography reference(s) and {in_text['total_in_text']} in-text citation(s).")
+    if verified_count > 0:
+        strengths.append(f"{verified_count} reference(s) verified against scholarly indexes (Crossref / OpenAlex / Semantic Scholar).")
+    if mismatch_count == 0 and references:
+        strengths.append("No publication year or metadata mismatches detected among verified references.")
+    if high_count == 0 and references:
+        strengths.append("No high-severity citation alignment or bibliography errors found.")
+    if not strengths:
+        strengths.append("Citation audit completed and flagged issues are categorized for review.")
+
+    if not references:
+        weaknesses.append("No References or Bibliography section was detected.")
+    if mismatch_count > 0:
+        weaknesses.append(f"{mismatch_count} reference(s) show publication year/metadata mismatches.")
+    if not_found_count > 0:
+        weaknesses.append(f"{not_found_count} reference(s) could not be matched in queried databases and need manual verification.")
+    if low_count > 0:
+        weaknesses.append(f"{low_count} reference(s) lack a DOI, arXiv ID, or persistent URL.")
+    if not network_available and verify_online and references:
+        weaknesses.append("Online reference verification could not reach Crossref/OpenAlex during this run.")
+    if not weaknesses:
+        weaknesses.append("No significant citation weaknesses detected.")
+
     return {
         "filename": filename,
         "total_references": len(references),
@@ -432,4 +459,6 @@ def run_citation_analysis(
         "findings": findings,
         "references": verified_refs,
         "network_verified": verify_online and network_available,
+        "strengths": strengths,
+        "weaknesses": weaknesses,
     }

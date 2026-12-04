@@ -437,6 +437,88 @@ def evaluate_section(section_name: str, text: str) -> dict[str, Any]:
     }
 
 
+def _compute_patentability_indicator(
+    document_text: str,
+    sections: dict[str, str],
+    review_results: dict[str, dict[str, Any]],
+    overall_score: float,
+) -> dict[str, Any]:
+    """Assess technical innovation level, commercial potential, and filing recommendation."""
+    text_lower = document_text.lower()
+
+    innovation_terms = [
+        "novel", "propose", "proposed", "new framework", "new architecture",
+        "algorithm", "method", "mechanism", "pipeline", "system", "device",
+        "apparatus", "outperforms", "improved", "optimization", "patent",
+        "proprietary", "automated", "real-time", "hybrid", "model",
+    ]
+    commercial_terms = [
+        "industry", "industrial", "commercial", "clinical", "application",
+        "deployment", "scalable", "scalability", "cost-effective", "cost",
+        "efficiency", "enterprise", "market", "product", "production",
+        "real-world", "practical", "platform", "workflow", "healthcare",
+        "manufacturing", "automated", "throughput", "latency",
+    ]
+
+    innov_hits = [t for t in innovation_terms if re.search(r"\b" + re.escape(t) + r"\b", text_lower)]
+    comm_hits = [t for t in commercial_terms if re.search(r"\b" + re.escape(t) + r"\b", text_lower)]
+
+    meth_score = review_results.get("Methodology", {}).get("score", 0)
+    res_score = review_results.get("Results", {}).get("score", 0)
+    has_quant = bool(re.search(r"\b\d+(?:\.\d+)?\s*%", document_text))
+
+    innov_points = len(innov_hits) + (3 if meth_score >= 75 else 0) + (2 if res_score >= 75 else 0) + (2 if has_quant else 0)
+    comm_points = len(comm_hits) + (2 if overall_score >= 75 else 0) + (1 if sections.get("Results") else 0)
+
+    if innov_points >= 9:
+        innovation_level = "High"
+    elif innov_points >= 5:
+        innovation_level = "Moderate"
+    else:
+        innovation_level = "Emerging"
+
+    if comm_points >= 7:
+        commercial_potential = "Strong"
+    elif comm_points >= 4:
+        commercial_potential = "Moderate"
+    else:
+        commercial_potential = "Exploratory"
+
+    if innovation_level == "High" and commercial_potential == "Strong":
+        recommendation = "Consider Filing (Provisional Patent & Formal Prior-Art Search Recommended)"
+    elif innovation_level == "High" or commercial_potential == "Strong":
+        recommendation = "Consider Filing After Targeted Prior-Art Search & Claims Refinement"
+    else:
+        recommendation = "Strengthen Technical Differentiation & Commercial Use-Cases Before Filing"
+
+    signals = []
+    if innov_hits:
+        signals.append(f"Innovation signals ({len(innov_hits)}): {', '.join(innov_hits[:6])}")
+    if comm_hits:
+        signals.append(f"Commercial signals ({len(comm_hits)}): {', '.join(comm_hits[:6])}")
+    if has_quant:
+        signals.append("Quantitative benchmark/percentage evidence present in manuscript")
+    if meth_score >= 75:
+        signals.append(f"Strong Methodology completeness ({meth_score}%) supporting reproducible claims")
+
+    summary = (
+        f"Innovation Level: {innovation_level} | Commercial Potential: {commercial_potential}. "
+        f"Recommendation: {recommendation}."
+    )
+
+    return {
+        "innovation_level": innovation_level,
+        "commercial_potential": commercial_potential,
+        "recommendation": recommendation,
+        "signals_detected": signals,
+        "summary": summary,
+        "disclaimer": (
+            "Heuristic technical & commercial readiness indicator only; "
+            "consult a patent attorney and run a formal prior-art search before filing."
+        ),
+    }
+
+
 def run_technical_review(filepath: str, filename: str) -> dict[str, Any]:
     """Run Automated Technical Review across all 5 core manuscript sections."""
     raw_text, _ = extract_raw_text(filepath)
@@ -486,6 +568,32 @@ def run_technical_review(filepath: str, filename: str) -> dict[str, Any]:
         for suggestion in result["suggestions"]
     ]
 
+    strengths = [
+        f"{name} scored {res['score']}% ({res['status']}, {res['words']} words)."
+        for name, res in review_results.items()
+        if res["score"] >= 80
+    ]
+    if not strengths:
+        detected = [name for name, res in review_results.items() if res["words"] > 0]
+        if detected:
+            strengths.append(f"Detected {len(detected)} core manuscript section(s): {', '.join(detected)}.")
+
+    weaknesses = [
+        f"{name} is missing from the manuscript."
+        for name, res in review_results.items()
+        if res["words"] == 0
+    ] + [
+        f"{name} scored {res['score']}% ({res['status']}): {res['suggestions'][0]}"
+        for name, res in review_results.items()
+        if 0 < res["score"] < 80 and res["suggestions"]
+    ]
+    if not weaknesses:
+        weaknesses.append("All 5 sections met >= 80% technical completeness criteria.")
+
+    patentability = _compute_patentability_indicator(
+        document_text, sections, review_results, overall_score
+    )
+
     return {
         "filename": filename,
         "overall_score": overall_score,
@@ -495,6 +603,9 @@ def run_technical_review(filepath: str, filename: str) -> dict[str, Any]:
         "summary_rows": summary_rows,
         "sections": review_results,
         "suggestions": all_suggestions,
+        "strengths": strengths,
+        "weaknesses": weaknesses,
+        "patentability_indicator": patentability,
         "disclaimer": (
             "Checklist-based structural and completeness assessment; "
             "not a scientific validity or originality certification."

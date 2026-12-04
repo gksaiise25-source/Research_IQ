@@ -212,6 +212,12 @@ def run_plagiarism_analysis(
             "limitations": [
                 "No matching source snippets were retrieved (network unavailable or no matches found)."
             ],
+            "strengths": [
+                f"Extracted {len(passages)} manuscript passage(s) cleanly for similarity screening."
+            ],
+            "weaknesses": [
+                "No external snippets were retrieved during this run (check network or API key)."
+            ],
         }
 
     source_texts = [p["text"] for p in passages]
@@ -380,6 +386,27 @@ def run_plagiarism_analysis(
     )
     originality_score = round(max(0.0, min(100.0, 100.0 - avg_combined)), 2)
 
+    strengths: list[str] = []
+    weaknesses: list[str] = []
+
+    if originality_score >= 85:
+        strengths.append(f"High originality score ({originality_score}%) across {len(search_passages)} screened passages.")
+    if high_count == 0:
+        strengths.append("Zero HIGH-risk plagiarism passages detected.")
+    if len(flagged_list) == 0:
+        strengths.append("All screened passages stayed below exact phrase and lexical flagging thresholds.")
+    if not strengths:
+        strengths.append(f"Screened {len(search_passages)} passages against {len(all_matches)} retrieved literature snippets.")
+
+    if high_count > 0:
+        weaknesses.append(f"{high_count} HIGH-risk passage(s) require immediate paraphrasing or explicit quotation/citation.")
+    if medium_count > 0:
+        weaknesses.append(f"{medium_count} MEDIUM-risk passage(s) show notable semantic or lexical overlap with published snippets.")
+    if highest_indicator >= 55:
+        weaknesses.append(f"Peak combined similarity reached {round(highest_indicator, 2)}% against '{results[0]['Matched Research Paper'][:70]}'.")
+    if not weaknesses:
+        weaknesses.append("No significant plagiarism risk weaknesses detected.")
+
     return {
         "filename": filename,
         "similarity_model": model_used,
@@ -402,4 +429,6 @@ def run_plagiarism_analysis(
             "Similarity does not establish plagiarism.",
             "Properly cited quotations and common technical phrases may also produce similarity matches.",
         ],
+        "strengths": strengths,
+        "weaknesses": weaknesses,
     }

@@ -19,7 +19,11 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from engines.chatbot_engine import answer_question, compute_readiness_summary
+from engines.chatbot_engine import (
+    answer_question,
+    build_paper_context,
+    compute_readiness_summary,
+)
 from engines.citation_engine import run_citation_analysis
 from engines.grammar_engine import run_grammar_analysis
 from engines.novelty_engine import run_novelty_analysis
@@ -176,6 +180,7 @@ async def analyze_paper(
     readiness = compute_readiness_summary(
         {k: (v if "error" not in v else {}) for k, v in analyses.items()}
     )
+    paper_context = _safe_run(build_paper_context, saved_path, filename)
 
     payload = {
         "run_id": run_id,
@@ -184,6 +189,7 @@ async def analyze_paper(
         "is_sample": False,
         "analyses": analyses,
         "readiness": readiness,
+        "paper_context": paper_context if "error" not in paper_context else {},
     }
     _save_run(run_id, payload)
     return JSONResponse(payload)
@@ -287,6 +293,14 @@ def load_sample_analysis() -> JSONResponse:
                 for i, f in enumerate(citation_findings)
             ],
             "network_verified": True,
+            "strengths": [
+                "Parsed 42 references and 46 in-text citations cleanly.",
+                "37 references verified against indexed scholarly records.",
+            ],
+            "weaknesses": [
+                f"{high_cit} reference(s) show publication year/metadata mismatches.",
+                f"{med_cit} reference(s) were not found in Semantic Scholar and require manual verification.",
+            ],
         },
         "grammar": {
             "filename": "Sample_AI_Scientometrics_Paper.pdf (from grammar_analysis_(1).pkl)",
@@ -298,6 +312,14 @@ def load_sample_analysis() -> JSONResponse:
             "by_type": by_type,
             "by_priority": by_priority,
             "issues": grammar_issues,
+            "strengths": [
+                "Baseline language score of 82.65% across 7,420 words (84 paragraphs).",
+                "Detailed line-by-line corrections generated for all detected typos and punctuation issues.",
+            ],
+            "weaknesses": [
+                f"{by_priority.get('High', 0)} high-priority spelling/grammar items flagged (primarily domain names/acronyms and typos).",
+                "Punctuation en-dash formatting flagged in numerical ranges.",
+            ],
         },
         "novelty": {
             "research_title": "Tracking AI's Scientific Anatomy: A Bibliometric & Topic Modeling Study",
@@ -364,6 +386,13 @@ def load_sample_analysis() -> JSONResponse:
             "limitations": [
                 "Loaded from pre-analyzed sample session; upload your own paper for live Semantic Scholar / OpenAlex comparison.",
             ],
+            "strengths": [
+                "Clear thematic focus across 8 extracted TF-IDF keywords (OpenAlex, BERTopic, UMAP, scientometrics).",
+                "Methodology shows moderate differentiation (54.8% similarity) vs retrieved abstracts.",
+            ],
+            "weaknesses": [
+                "Low estimated novelty indicator (34.69%) due to 68.4% Abstract overlap with recent 2024–2025 AI scientometrics studies.",
+            ],
         },
         "plagiarism": {
             "filename": "Sample_AI_Scientometrics_Paper.pdf",
@@ -419,6 +448,12 @@ def load_sample_analysis() -> JSONResponse:
             "limitations": [
                 "Sample demonstration dataset. Upload a PDF/DOCX/TXT to generate downloadable annotated highlight reports."
             ],
+            "strengths": [
+                "Overall originality score of 84.2% with zero HIGH-risk plagiarism passages.",
+            ],
+            "weaknesses": [
+                "2 MEDIUM-risk passages flagged in Methodology/Introduction (BERTopic and OpenAlex descriptions) needing paraphrasing or citation.",
+            ],
         },
         "technical_review": {
             "filename": "Sample_AI_Scientometrics_Paper.pdf",
@@ -458,6 +493,26 @@ def load_sample_analysis() -> JSONResponse:
                 {"Section": "Conclusion", "Suggestion": "Mention possible future improvements or research."},
             ],
             "disclaimer": "Checklist-based structural and completeness assessment.",
+            "strengths": [
+                "Introduction scored 100.0% (6/6 checks passed).",
+                "Abstract, Methodology, and Results each scored 83.33% (GOOD).",
+            ],
+            "weaknesses": [
+                "Conclusion scored 60.0% — missing explicit Limitations and Future Work subsections.",
+                "Abstract is missing concrete numerical/quantitative evidence.",
+            ],
+            "patentability_indicator": {
+                "innovation_level": "High",
+                "commercial_potential": "Strong",
+                "recommendation": "Consider Filing (Provisional Patent & Formal Prior-Art Search Recommended)",
+                "signals_detected": [
+                    "Novel bibliometric + topic-modeling pipeline (OpenAlex + BERTopic + UMAP)",
+                    "Strong Methodology completeness (83.33%) supporting reproducible technical claims",
+                    "Automated scalable workflow applicable to research analytics platforms",
+                ],
+                "summary": "Innovation Level: High | Commercial Potential: Strong. Recommendation: Consider Filing (Provisional Patent & Formal Prior-Art Search Recommended).",
+                "disclaimer": "Heuristic technical & commercial readiness indicator only; consult a patent attorney and run a formal prior-art search before filing.",
+            },
         },
         "quality": {
             "filename": "Sample_AI_Scientometrics_Paper.pdf",
@@ -492,7 +547,35 @@ def load_sample_analysis() -> JSONResponse:
                 {"ID": 4, "Type": "Figure", "Page": None, "Issue": "NUMBERING GAP", "Details": "Missing numbers: [3]"},
             ],
             "artifacts": {},
+            "strengths": [
+                "All 3 tables have valid nearby captions (100.0% table validation).",
+                "Figure 1 meets publication print quality at 340.0 DPI.",
+            ],
+            "weaknesses": [
+                "2 figures are below 300 DPI (Figure 2 at 148.5 DPI, Figure 3 at 132.0 DPI).",
+                "1 figure lacks a nearby caption and 1 numbering gap ([3]) was detected.",
+            ],
         },
+    }
+
+    sample_paper_context = {
+        "title": "Tracking AI's Scientific Anatomy: A Bibliometric & Topic Modeling Study",
+        "filename": "Sample_AI_Scientometrics_Paper.pdf",
+        "total_pages": 18,
+        "sections": {
+            "Abstract": "This paper presents a novel framework for tracking the diffusion of artificial intelligence across scientific disciplines using OpenAlex metadata and BERTopic neural topic modeling.",
+            "Introduction": "Artificial intelligence is rapidly transforming physical, life, and social sciences. Prior bibliometric studies relied on proprietary databases; we bridge this gap using open scholarly metadata.",
+            "Methodology": "We analyze scholarly publications from OpenAlex using transformer embeddings, UMAP dimensionality reduction, HDBSCAN clustering, and class-based TF-IDF topic representations.",
+            "Results": "Topic cluster distributions across domains reveal rapid growth in generative AI and interdisciplinary adoption between 2015 and 2025, summarized in Figures 1-2 and Tables 1-2.",
+            "Conclusion": "Our open bibliometric framework maps AI diffusion across science and enables scalable research policy monitoring.",
+        },
+        "chunks": [
+            {"source": "Section: Abstract", "section": "Abstract", "page": 1, "text": "This paper presents a novel framework for tracking the diffusion of artificial intelligence across scientific disciplines using OpenAlex metadata and BERTopic neural topic modeling."},
+            {"source": "Section: Introduction", "section": "Introduction", "page": 2, "text": "Prior bibliometric studies relied on proprietary databases; we bridge this gap using OpenAlex, an open catalog of scholarly works, authors, venues, and citation links."},
+            {"source": "Section: Methodology", "section": "Methodology", "page": 3, "text": "BERTopic leverages transformer-based document embeddings followed by UMAP dimensionality reduction and HDBSCAN density clustering with class-based TF-IDF topic representations."},
+            {"source": "Section: Results", "section": "Results", "page": 7, "text": "Figure 1 shows annual growth of AI publications in OpenAlex (2010-2025). Figure 2 illustrates the UMAP projection of research topic clusters. Table 1 lists top AI research venues and citation impact."},
+            {"source": "Section: Conclusion", "section": "Conclusion", "page": 16, "text": "Our open bibliometric framework maps AI diffusion across science and enables scalable research policy monitoring."},
+        ],
     }
 
     readiness = compute_readiness_summary(analyses)
@@ -503,6 +586,7 @@ def load_sample_analysis() -> JSONResponse:
         "is_sample": True,
         "analyses": analyses,
         "readiness": readiness,
+        "paper_context": sample_paper_context,
     }
     _save_run(run_id, payload)
     return JSONResponse(payload)
@@ -521,6 +605,7 @@ def chat_with_research_iq(req: ChatRequest) -> JSONResponse:
         history=req.history,
         gemini_key=req.gemini_key,
         openai_key=req.openai_key,
+        paper_context=run_data.get("paper_context") or {},
     )
     return JSONResponse(reply)
 
